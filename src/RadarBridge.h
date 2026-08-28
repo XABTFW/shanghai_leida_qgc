@@ -16,7 +16,7 @@
  *
  * 可通过环境变量配置(可选):
  *   QGC_RADAR_PORT   监听 UDP 端口 (默认 50000)
- *   QGC_RADAR_CRC    协议 CRC 模式: none|modbus|ccitt|x25 (默认 modbus)
+ *   QGC_RADAR_CRC    协议 CRC 模式: none|modbus|ccitt|x25 (默认 x25)
  *
  ****************************************************************************/
 
@@ -24,6 +24,9 @@
 
 #include <QtCore/QObject>
 #include <QtCore/QLoggingCategory>
+#include <QtCore/QString>
+#include <QtCore/QTimer>
+#include <QtCore/QVariantList>
 
 #include <cstdint>
 
@@ -35,6 +38,20 @@ class RadarBridge : public QObject
 {
     Q_OBJECT
 
+    Q_PROPERTY(bool listening READ listening NOTIFY statusChanged)
+    Q_PROPERTY(bool receiving READ receiving NOTIFY statusChanged)
+    Q_PROPERTY(int listenPort READ listenPort NOTIFY statusChanged)
+    Q_PROPERTY(QString crcModeName READ crcModeName NOTIFY statusChanged)
+    Q_PROPERTY(QString sourceEndpoint READ sourceEndpoint NOTIFY statusChanged)
+    Q_PROPERTY(QString lastPacketTime READ lastPacketTime NOTIFY statusChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY statusChanged)
+    Q_PROPERTY(int lastDatagramBytes READ lastDatagramBytes NOTIFY statisticsChanged)
+    Q_PROPERTY(qulonglong receivedFrames READ receivedFrames NOTIFY statisticsChanged)
+    Q_PROPERTY(qulonglong forwardedMessages READ forwardedMessages NOTIFY statisticsChanged)
+    Q_PROPERTY(qulonglong droppedFrames READ droppedFrames NOTIFY statisticsChanged)
+    Q_PROPERTY(int targetCount READ targetCount NOTIFY targetsChanged)
+    Q_PROPERTY(QVariantList targets READ targets NOTIFY targetsChanged)
+
 public:
     explicit RadarBridge(QObject *parent = nullptr);
     ~RadarBridge() override;
@@ -45,7 +62,26 @@ public:
     /// 开启 UDP 监听。应在 LinkManager/MAVLinkProtocol 初始化之后调用。
     void init();
 
+    bool listening() const { return _socket != nullptr; }
+    bool receiving() const { return _receiving; }
+    int listenPort() const { return _listenPort; }
+    QString crcModeName() const;
+    QString sourceEndpoint() const { return _sourceEndpoint; }
+    QString lastPacketTime() const { return _lastPacketTime; }
+    QString lastError() const { return _lastError; }
+    int lastDatagramBytes() const { return _lastDatagramBytes; }
+    qulonglong receivedFrames() const { return _rxFrames; }
+    qulonglong forwardedMessages() const { return _txMessages; }
+    qulonglong droppedFrames() const { return _dropped; }
+    int targetCount() const { return _targets.size(); }
+    QVariantList targets() const { return _targets; }
+
     enum class CrcMode : uint8_t { None = 0, Modbus, CcittFalse, X25 };
+
+signals:
+    void statusChanged();
+    void statisticsChanged();
+    void targetsChanged();
 
 private slots:
     void _readPendingDatagrams();
@@ -74,8 +110,15 @@ private:
 
     QUdpSocket *_socket = nullptr;
     quint16     _listenPort = 50000;
-    CrcMode     _crcMode = CrcMode::Modbus;
+    CrcMode     _crcMode = CrcMode::X25;
     uint64_t    _rxFrames = 0;
     uint64_t    _txMessages = 0;
     uint64_t    _dropped = 0;
+    QString     _sourceEndpoint;
+    QString     _lastPacketTime;
+    QString     _lastError;
+    int         _lastDatagramBytes = 0;
+    QVariantList _targets;
+    QTimer      _receivingTimer;
+    bool        _receiving = false;
 };

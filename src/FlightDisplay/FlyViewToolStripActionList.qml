@@ -7,6 +7,7 @@
  *
  ****************************************************************************/
 
+import QtQuick
 import QtQml.Models
 
 import QGroundControl
@@ -57,6 +58,14 @@ ToolStripActionList {
 
             onTriggered:{
                 yilongdeswarmloader.item.message()
+            }
+        },
+        ToolStripAction {
+            text:           qsTr("雷达数据")
+            iconSource:     "/InstrumentValueIcons/radar.svg"
+
+            dropPanelComponent: Component {
+                RadarDataPanel { }
             }
         }
     ]

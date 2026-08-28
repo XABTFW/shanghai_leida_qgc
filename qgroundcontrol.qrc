@@ -231,6 +231,7 @@
         <file alias="QGroundControl/FlightDisplay/FlyViewMap.qml">src/FlightDisplay/FlyViewMap.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewMissionCompleteDialog.qml">src/FlightDisplay/FlyViewMissionCompleteDialog.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewPreFlightChecklistPopup.qml">src/FlightDisplay/FlyViewPreFlightChecklistPopup.qml</file>
+        <file alias="QGroundControl/FlightDisplay/RadarDataPanel.qml">src/FlightDisplay/RadarDataPanel.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewToolBar.qml">src/UI/toolbar/FlyViewToolBar.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewToolBarIndicators.qml">src/UI/toolbar/FlyViewToolBarIndicators.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewToolStrip.qml">src/FlightDisplay/FlyViewToolStrip.qml</file>

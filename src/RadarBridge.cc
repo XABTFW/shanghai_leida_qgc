@@ -15,7 +15,9 @@
 #include "QGCLoggingCategory.h"
 
 #include <QtCore/QByteArray>
+#include <QtCore/QDateTime>
 #include <QtCore/QString>
+#include <QtCore/QVariantMap>
 #include <QtCore/qapplicationstatic.h>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QUdpSocket>
@@ -66,6 +68,12 @@ Q_APPLICATION_STATIC(RadarBridge, _radarBridgeInstance);
 RadarBridge::RadarBridge(QObject *parent)
     : QObject(parent)
 {
+    _receivingTimer.setSingleShot(true);
+    _receivingTimer.setInterval(3000);
+    connect(&_receivingTimer, &QTimer::timeout, this, [this]() {
+        _receiving = false;
+        emit statusChanged();
+    });
 }
 
 RadarBridge::~RadarBridge()
@@ -75,6 +83,21 @@ RadarBridge::~RadarBridge()
 RadarBridge *RadarBridge::instance()
 {
     return _radarBridgeInstance();
+}
+
+QString RadarBridge::crcModeName() const
+{
+    switch (_crcMode) {
+    case CrcMode::None:
+        return QStringLiteral("None");
+    case CrcMode::Modbus:
+        return QStringLiteral("Modbus");
+    case CrcMode::CcittFalse:
+        return QStringLiteral("CCITT-FALSE");
+    case CrcMode::X25:
+        return QStringLiteral("X25-RAW-LE");
+    }
+    return QStringLiteral("Unknown");
 }
 
 void RadarBridge::init()
@@ -104,13 +127,17 @@ void RadarBridge::init()
 
     _socket = new QUdpSocket(this);
     if (!_socket->bind(QHostAddress::AnyIPv4, _listenPort, QUdpSocket::ShareAddress)) {
+        _lastError = _socket->errorString();
         qCWarning(RadarBridgeLog) << "绑定 UDP 端口失败" << _listenPort << _socket->errorString();
         delete _socket;
         _socket = nullptr;
+        emit statusChanged();
         return;
     }
 
     connect(_socket, &QUdpSocket::readyRead, this, &RadarBridge::_readPendingDatagrams);
+    _lastError.clear();
+    emit statusChanged();
     qCInfo(RadarBridgeLog) << "RadarBridge 监听雷达协议帧 UDP 端口" << _listenPort
                            << "CRC=" << static_cast<int>(_crcMode);
 }
@@ -120,9 +147,23 @@ void RadarBridge::_readPendingDatagrams()
     while (_socket && _socket->hasPendingDatagrams()) {
         QByteArray datagram;
         datagram.resize(static_cast<int>(_socket->pendingDatagramSize()));
-        const qint64 n = _socket->readDatagram(datagram.data(), datagram.size());
+        QHostAddress senderAddress;
+        quint16 senderPort = 0;
+        const qint64 n = _socket->readDatagram(datagram.data(), datagram.size(), &senderAddress, &senderPort);
         if (n <= 0) {
             continue;
+        }
+
+        const QString endpoint = QStringLiteral("%1:%2").arg(senderAddress.toString()).arg(senderPort);
+        const QString packetTime = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"));
+        const bool statusWasChanged = endpoint != _sourceEndpoint || packetTime != _lastPacketTime;
+        _sourceEndpoint = endpoint;
+        _lastPacketTime = packetTime;
+        _lastDatagramBytes = static_cast<int>(n);
+        _receiving = true;
+        _receivingTimer.start();
+        if (statusWasChanged) {
+            emit statusChanged();
         }
         _processRadarFrame(reinterpret_cast<const uint8_t *>(datagram.constData()),
                            static_cast<int>(n));
@@ -136,6 +177,7 @@ void RadarBridge::_processRadarFrame(const uint8_t *buffer, int length)
 
     if (!_decodeRadarFrame(buffer, length, targets, MAX_TARGETS, count)) {
         ++_dropped;
+        emit statisticsChanged();
         if ((_dropped % 100) == 1) {
             qCWarning(RadarBridgeLog) << "丢弃无效雷达帧, 累计" << _dropped;
         }
@@ -145,12 +187,41 @@ void RadarBridge::_processRadarFrame(const uint8_t *buffer, int length)
     ++_rxFrames;
     qCDebug(RadarBridgeLog) << "收到雷达帧, 目标数" << count << "rx_frames" << _rxFrames;
 
+    QVariantList targetList;
+    targetList.reserve(count);
     for (int i = 0; i < count; ++i) {
+        const RadarTarget &target = targets[i];
+        const double latitude = static_cast<double>(target.latitude_e7) * 1e-7;
+        const double longitude = static_cast<double>(target.longitude_e7) * 1e-7;
+        const double vectorSpeed = std::sqrt(static_cast<double>(target.vx_m_s) * target.vx_m_s +
+                                             static_cast<double>(target.vy_m_s) * target.vy_m_s +
+                                             static_cast<double>(target.vz_m_s) * target.vz_m_s);
+        targetList.append(QVariantMap {
+            {QStringLiteral("targetId"), target.target_id},
+            {QStringLiteral("active"), target.delete_flag == 0},
+            {QStringLiteral("deleteFlag"), target.delete_flag},
+            {QStringLiteral("latitude"), latitude},
+            {QStringLiteral("longitude"), longitude},
+            {QStringLiteral("altitudeM"), target.altitude_m},
+            {QStringLiteral("protocolAltitudeM"), static_cast<double>(target.altitude_mm) / 1000.0},
+            {QStringLiteral("speedMps"), target.speed_m_s},
+            {QStringLiteral("vectorSpeedMps"), vectorSpeed},
+            {QStringLiteral("vxMps"), target.vx_m_s},
+            {QStringLiteral("vyMps"), target.vy_m_s},
+            {QStringLiteral("vzMps"), target.vz_m_s},
+            {QStringLiteral("trackType"), target.track_type},
+            {QStringLiteral("targetAttribute"), target.target_attribute},
+        });
+
         if (targets[i].delete_flag != 0) {
             continue;
         }
         _sendUavInfo(targets[i]);
     }
+
+    _targets = targetList;
+    emit targetsChanged();
+    emit statisticsChanged();
 }
 
 bool RadarBridge::_decodeRadarFrame(const uint8_t *buffer, int length, RadarTarget *targets,
@@ -293,7 +364,9 @@ uint16_t RadarBridge::_crc16(CrcMode mode, const uint8_t *data, int length)
                                 : static_cast<uint16_t>(crc >> 1);
             }
         }
-        return static_cast<uint16_t>(crc ^ 0xFFFF);
+        // The radar places the uncomplemented reflected CRC on the wire,
+        // least-significant byte first.
+        return crc;
     }
     }
     return 0;
