@@ -327,6 +327,8 @@ void QGCApplication::init()
     qmlRegisterType<Swarm_send> ("QGroundControl.Controllers", 1, 0, "Swarmsend");
     qmlRegisterSingletonInstance<DytSerialBridge>("QGroundControl.DytSerialBridge", 1, 0,
                                                    "DytSerialBridge", DytSerialBridge::instance());
+    qmlRegisterSingletonInstance<RadarBridge>("QGroundControl.RadarBridge", 1, 0,
+                                               "RadarBridge", RadarBridge::instance());
 
     qmlRegisterType<Mavlinktest>("QGroundControl.Controllers", 1, 0, "Mavlinktest");
 

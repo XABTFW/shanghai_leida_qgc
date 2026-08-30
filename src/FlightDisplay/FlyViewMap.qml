@@ -20,6 +20,7 @@ import QGroundControl.Controls
 import QGroundControl.FlightDisplay
 import QGroundControl.FlightMap
 import QGroundControl.Palette
+import QGroundControl.RadarBridge
 import QGroundControl.ScreenTools
 import QGroundControl.Vehicle
 
@@ -292,6 +293,61 @@ FlightMap {
             z:              QGroundControl.zOrderVehicles
         }
     }
+
+    // Radar target tracks are kept independently from vehicle trajectories.
+    MapItemView {
+        model: RadarBridge.targets
+        delegate: MapPolyline {
+            required property var modelData
+
+            path:       modelData.trajectory
+            line.width: 2
+            line.color: "#808080"
+            visible:    modelData.active && modelData.trajectory && modelData.trajectory.length > 1
+            z:          QGroundControl.zOrderTrajectoryLines - 1
+        }
+    }
+
+    // Display each current radar target as a neutral circular marker.
+    MapItemView {
+        model: RadarBridge.targets
+        delegate: MapQuickItem {
+            required property var modelData
+
+            coordinate: QtPositioning.coordinate(Number(modelData.latitude),
+                                                 Number(modelData.longitude),
+                                                 Number(modelData.altitudeM))
+            anchorPoint.x: sourceItem.width / 2
+            anchorPoint.y: sourceItem.height / 2
+            visible:       modelData.active && coordinate.isValid
+            z:             QGroundControl.zOrderVehicles
+
+            sourceItem: Item {
+                width:  ScreenTools.defaultFontPixelHeight * 1.35
+                height: width
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:             parent.width
+                    height:            parent.height
+                    radius:            width / 2
+                    color:             "#707070"
+                    border.width:      2
+                    border.color:      "#f0f0f0"
+                    opacity:           0.95
+                }
+
+                QGCMapLabel {
+                    anchors.top:             parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    map:                     _root
+                    text:                    qsTr("Target %1").arg(modelData.targetId)
+                    font.pointSize:          ScreenTools.smallFontPointSize
+                }
+            }
+        }
+    }
+
     // Add ADSB vehicles to the map
     MapItemView {
         model: QGroundControl.adsbVehicleManager.adsbVehicles

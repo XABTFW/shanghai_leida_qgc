@@ -5,11 +5,14 @@
  ****************************************************************************/
 
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import QGroundControl.Controls
 import QGroundControl.Controllers
 import QGroundControl.Palette
+import QGroundControl.RadarBridge
 import QGroundControl.ScreenTools
 
 Rectangle {
@@ -117,6 +120,42 @@ Rectangle {
             Item { Layout.fillWidth: true }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: ScreenTools.defaultFontPixelWidth
+
+            QGCButton {
+                text: qsTr("一键中制导")
+                enabled: !RadarBridge.quickActive
+                onClicked: quickStartConfirm.open()
+            }
+
+            QGCButton {
+                text: qsTr("继续中制导")
+                enabled: RadarBridge.quickCanResume
+                onClicked: quickResumeConfirm.open()
+            }
+
+            QGCButton {
+                text: qsTr("终止中制导")
+                enabled: RadarBridge.quickActive || RadarBridge.quickCanResume
+                onClicked: quickStopConfirm.open()
+            }
+
+            QGCLabel {
+                Layout.fillWidth: true
+                text: RadarBridge.quickStateText
+                color: RadarBridge.quickActive ? qgcPal.colorGreen : qgcPal.text
+                wrapMode: Text.WordWrap
+            }
+
+            QGCLabel {
+                text: RadarBridge.quickTargetFresh ? qsTr("目标1有效") : qsTr("目标1等待")
+                color: RadarBridge.quickTargetFresh ? qgcPal.colorGreen : qgcPal.colorYellow
+                font.bold: true
+            }
+        }
+
         Rectangle {
             id: targetTable
             Layout.fillWidth: true
@@ -202,5 +241,29 @@ Rectangle {
                 }
             }
         }
+    }
+
+    MessageDialog {
+        id: quickStartConfirm
+        title: qsTr("确认一键中制导")
+        text: qsTr("飞机将自动解锁并起飞至10米，随后进入Offboard跟踪目标1；导引头发现目标后会自动锁定并进入拦截末制导。确认周围安全且已准备好人工接管。")
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onAccepted: RadarBridge.startQuickRendezvous()
+    }
+
+    MessageDialog {
+        id: quickResumeConfirm
+        title: qsTr("确认继续中制导")
+        text: qsTr("飞机将先进入位置保持，再重新进入Offboard并继续跟踪当前目标1；不会重复解锁或起飞。确认飞行区域安全且已准备好人工接管。")
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onAccepted: RadarBridge.resumeQuickRendezvous()
+    }
+
+    MessageDialog {
+        id: quickStopConfirm
+        title: qsTr("确认终止中制导")
+        text: qsTr("将停止中制导和导引头末制导，并请求飞机进入位置保持。")
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onAccepted: RadarBridge.cancelQuickRendezvous()
     }
 }

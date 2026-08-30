@@ -252,7 +252,9 @@ Item {
         border.width:           2
         border.color:           _sdm50Valid ? "#36c96f" : sdm50Palette.text
         opacity:                0.94
-        visible:                _activeVehicle
+        // Keep SDM50 telemetry available to the vehicle model, but do not cover
+        // the radar data panel on the map.
+        visible:                false
         z:                      QGroundControl.zOrderWidgets + 2
 
         QGCPalette { id: sdm50Palette; colorGroupEnabled: true }
@@ -303,7 +305,9 @@ Item {
         color:                  qgcPal.window
         border.color:           qgcPal.text
         opacity:                0.94
-        visible:                _activeVehicle
+        // DYT/TCS controls are not part of the radar map workflow and are
+        // hidden to keep the map area clear.
+        visible:                false
         z:                      QGroundControl.zOrderWidgets + 2
 
         QGCPalette { id: qgcPal; colorGroupEnabled: true }
